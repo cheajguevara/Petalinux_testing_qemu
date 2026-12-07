@@ -1,0 +1,18 @@
+# Downloaded AMD installer and board support packages
+*.run
+*.bsp
+
+# Local installer output
+petalinux_installation_log
+
+# Generated PetaLinux projects and build output
+/zc702-demo/
+/tools/
+/build/
+/images/
+/pre-built/
+
+# Generated disk images
+*.wic
+*.wic.gz
+*.img

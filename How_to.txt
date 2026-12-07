@@ -1,0 +1,220 @@
+PetaLinux 2023.2 ZC702 prebuilt image in QEMU
+=============================================
+
+1. What this guide does
+-----------------------
+This guide downloads the AMD/Xilinx PetaLinux tools and the ZC702 board
+support package (BSP), creates a project, and boots its prebuilt Linux image
+in QEMU. No physical ZC702 board or full PetaLinux build is required.
+
+The WSL procedure was used successfully with Ubuntu 22.04.5 LTS on WSL 2.
+The native Linux instructions describe an equivalent setup; they have not
+been tested in this session. WSL is not necessarily an AMD-supported host
+environment. Consult the AMD installation requirements for supported OS
+versions and prerequisites.
+
+In this setup:
+  Windows work area: F:\ARM_EXP\Petalinux_testing_qemu
+  Linux work area:   ~/petalinux-work
+  Tool installation: ~/petalinux-work/tools
+  Project:           ~/petalinux-work/zc702-demo
+
+The Linux home directory is inside the WSL distribution on Windows. The
+tools and project are not stored in the Windows work area or included in
+this Git repository. Ensure there is sufficient free space on the disk
+holding the Linux filesystem; AMD recommends 100 GB for its tools.
+
+2. Download the installer and BSP
+---------------------------------
+An AMD account and acceptance of download terms may be required.
+
+* PetaLinux 2023.2 installer:
+  https://www.xilinx.com/support/download/index.html/content/xilinx/en/downloadNav/embedded-design-tools.html
+  Select PetaLinux 2023.2 and download:
+  petalinux-v2023.2-10121855-installer.run
+
+* ZC702 2023.2 BSP:
+  https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zc702-v2023.2-10140544.bsp
+
+AMD's release page lists the BSP and other board downloads:
+  https://xilinx-wiki.atlassian.net/wiki/spaces/A/pages/2736816129/2023.2+Release
+
+For WSL, save both downloads to F:\ARM_EXP\Petalinux_testing_qemu.
+For native Linux, the commands below assume they are in ~/Downloads.
+If the files were saved elsewhere, adjust the copy commands accordingly.
+The downloads are intentionally ignored by Git.
+
+3. Start Linux
+--------------
+Option A - Windows with WSL 2:
+
+In PowerShell, check the installed distributions:
+
+  wsl --list --verbose
+
+If Ubuntu 22.04 is not installed, install it:
+
+  wsl --install -d Ubuntu-22.04
+
+Complete the Linux username and password setup; Windows may require a
+restart. Open Ubuntu from PowerShell:
+
+  wsl -d Ubuntu-22.04
+
+Option B - Native Linux:
+
+Open a terminal as a normal user on an AMD-supported Ubuntu host.
+AMD's 2023.2 documentation lists Ubuntu 22.04 through 22.04.2; check its
+requirements for the complete list. A different point release may produce
+an unsupported-OS warning. Do not run PetaLinux tools or the installer as
+root. Use sudo only for system package installation.
+
+All commands in sections 4 through 7 run in the Ubuntu terminal, not
+PowerShell. Commands in section 8 run inside the emulated PetaLinux guest.
+Check your host OS if needed:
+
+  cat /etc/os-release
+
+4. Install prerequisites
+------------------------
+The following packages resolved the missing GCC, tools, zlib, and ncurses
+errors observed during this setup:
+
+  sudo apt update
+  sudo apt install -y build-essential net-tools xterm autoconf libtool \
+    texinfo zlib1g-dev gcc-multilib libncurses5-dev
+  gcc --version
+
+Additional packages may be required on a different host. If the installer
+lists missing dependencies, install those using the package manager and
+consult AMD's installation requirements:
+  https://docs.amd.com/r/2023.2-English/ug1144-petalinux-tools-reference-guide/Installation-Requirements
+
+5. Install the PetaLinux tools
+------------------------------
+Create the Linux work directories:
+
+  mkdir -p ~/petalinux-work/downloads ~/petalinux-work/tools
+
+Copy the installer into the Linux home directory. Use ONE of the following
+commands depending on your host.
+
+WSL:
+  cp /mnt/f/ARM_EXP/Petalinux_testing_qemu/petalinux-v2023.2-10121855-installer.run ~/petalinux-work/downloads/
+
+Native Linux, assuming the file is in ~/Downloads:
+  cp ~/Downloads/petalinux-v2023.2-10121855-installer.run ~/petalinux-work/downloads/
+
+Run the installer as your normal user and follow the license prompts:
+
+  chmod +x ~/petalinux-work/downloads/petalinux-v2023.2-10121855-installer.run
+  cd ~/petalinux-work
+  ~/petalinux-work/downloads/petalinux-v2023.2-10121855-installer.run --dir ~/petalinux-work/tools
+
+Wait for the message that the PetaLinux SDK has been installed. In this
+session, the installer also printed "mv: cannot stat '': No such file or
+directory", but installation finished and the prebuilt image booted.
+This does not prove that every tool or build feature works.
+
+6. Load the tools and create the project
+----------------------------------------
+Load the environment in the current Ubuntu shell:
+
+  source ~/petalinux-work/tools/settings.sh
+  command -v petalinux-create
+  command -v petalinux-boot
+
+Both command checks should print a path. Run source again whenever you
+open a new Ubuntu shell.
+
+Copy the BSP into the Linux work directory. Use ONE of these commands:
+
+WSL:
+  cp /mnt/f/ARM_EXP/Petalinux_testing_qemu/xilinx-zc702-v2023.2-10140544.bsp ~/petalinux-work/downloads/
+
+Native Linux:
+  cp ~/Downloads/xilinx-zc702-v2023.2-10140544.bsp ~/petalinux-work/downloads/
+
+Create the project once:
+
+  cd ~/petalinux-work
+  petalinux-create -t project -n zc702-demo -s ~/petalinux-work/downloads/xilinx-zc702-v2023.2-10140544.bsp
+
+Wait for project creation to finish. If zc702-demo already exists, use the
+existing project rather than rerunning this command. The successful session
+used the BSP directly from the Windows work area; copying it into the Linux
+work area as above also provides a path usable by native Linux.
+
+7. Boot the prebuilt image
+--------------------------
+In an Ubuntu shell where settings.sh has been sourced:
+
+  cd ~/petalinux-work/zc702-demo
+  petalinux-boot --qemu --prebuilt 3
+
+Wait for the Linux boot messages and the login prompt:
+
+  PetaLinux 2023.2+release-S10121051 xilinx-zc702-2023_2 ttyPS0
+  xilinx-zc702-2023_2 login:
+
+Log in as:
+
+  petalinux
+
+At first login the image requires a new password. Enter and confirm a
+password; characters are not displayed while typing. Do not record the
+password in this guide or commit it to Git.
+
+8. Explore Linux and run a Hello example
+---------------------------------------
+At the PetaLinux guest prompt, try:
+
+  uname -a
+  cat /proc/cpuinfo
+  cat /proc/meminfo | head
+  df -h
+  ip addr
+
+The successful run showed eth0 with 10.0.2.15/24. An IP address alone
+does not guarantee internet access.
+
+Create and read a small file:
+
+  echo "Hello from PetaLinux on QEMU" > /tmp/hello.txt
+  cat /tmp/hello.txt
+
+Expected output:
+
+  Hello from PetaLinux on QEMU
+
+The prebuilt guest may use a temporary root filesystem. Do not assume that
+the password, /tmp files, or other guest changes persist after a restart.
+The image used here did not contain /etc/os-release; use uname -a and the
+boot banner to inspect the running system.
+
+9. Exit and restart QEMU
+------------------------
+To exit, press Ctrl+A, release both keys, then press X. This returns to
+the Ubuntu shell.
+
+To boot again in a new Ubuntu session:
+
+  source ~/petalinux-work/tools/settings.sh
+  cd ~/petalinux-work/zc702-demo
+  petalinux-boot --qemu --prebuilt 3
+
+10. Warnings seen in this setup
+-------------------------------
+* "This is not a supported OS": the successful WSL host was Ubuntu
+  22.04.5; AMD's 2023.2 list specifies particular Ubuntu point releases.
+  Successful QEMU boot does not make this a supported configuration.
+* "/bin/sh is not bash": AMD recommends bash as /bin/sh. The prebuilt
+  boot worked without changing it. Changing /bin/sh affects the whole Linux
+  system, so do not change it without understanding the impact.
+* "No tftp server found": the prebuilt QEMU boot worked without installing
+  a separate TFTP server. Other workflows may require one.
+
+If a command fails, stop and inspect its error and the installation log
+before continuing. For the official boot and login instructions see:
+  https://docs.amd.com/r/2023.2-English/ug1144-petalinux-tools-reference-guide/Booting-a-PetaLinux-Image-on-QEMU
+  https://docs.amd.com/r/2023.2-English/ug1144-petalinux-tools-reference-guide/Login-Changes
