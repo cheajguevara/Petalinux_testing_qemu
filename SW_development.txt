@@ -1,0 +1,219 @@
+PetaLinux software development: C application
+=============================================
+
+1. Goal and current status
+--------------------------
+This guide records the steps taken to create a C application for the
+PetaLinux 2023.2 ZC702 project, build an image, and test it in QEMU.
+
+The application and its Yocto recipe were generated successfully, and the
+application is enabled in the project configuration. The image build
+completed, and hello-petalinux was run successfully in the QEMU guest.
+
+The earlier prebuilt QEMU boot, downloads, and initial tool installation
+are described in How_to.txt. The prebuilt image is separate from the image
+being built here: booting with --prebuilt 3 will not include a newly
+created application.
+
+2. Host, guest, and project
+---------------------------
+The successful setup uses Ubuntu 22.04.5 under WSL 2 on Windows:
+
+  Windows work area: F:\ARM_EXP\Petalinux_testing_qemu
+  Linux work area:   ~/petalinux-work
+  PetaLinux tools:   ~/petalinux-work/tools
+  PetaLinux project: ~/petalinux-work/zc702-demo
+
+The project and tools are in the Ubuntu filesystem, not in this Git
+repository. Native Linux users can use the same commands after installing
+the tools and creating the project as described in How_to.txt. Native
+Linux application development has not been tested in this session.
+
+Run petalinux-create, petalinux-config, and petalinux-build in the Ubuntu
+host terminal, as a normal user. Do not run these commands inside QEMU.
+The prompts help distinguish the environments:
+
+  Ubuntu host:      ajay@Ajays-Workstation:~/petalinux-work/zc702-demo$
+  PetaLinux guest:  xilinx-zc702-2023_2:~$
+
+To leave QEMU, press Ctrl+A, release the keys, then press X. This returns
+to Ubuntu. On Windows, start Ubuntu 22.04 from PowerShell with:
+
+  wsl -d Ubuntu-22.04
+
+The AMD host requirements list particular Ubuntu point releases. This
+WSL host reports an unsupported-OS warning; a successful prebuilt boot
+does not guarantee that builds or other features will work.
+
+3. Before creating an application
+---------------------------------
+In each new Ubuntu shell, source the PetaLinux environment and go to the
+project directory:
+
+  source ~/petalinux-work/tools/settings.sh
+  cd ~/petalinux-work/zc702-demo
+  command -v petalinux-create
+  command -v petalinux-build
+
+Both command checks should print paths. Sourcing settings.sh only affects
+the current shell.
+
+The first attempt to create the enabled application reported:
+
+  Failed to get yocto SDK environment file
+  run petalinux-config to install yocto SDK
+
+The prebuilt image could boot without this configuration step, but
+application creation required the project Yocto SDK environment. Run:
+
+  petalinux-config
+
+This initializes the project configuration and may take time and disk
+space. If a configuration menu opens, exit it without changing settings
+unless you intentionally want to reconfigure the project.
+
+4. Configuration issues resolved in this session
+------------------------------------------------
+The following fixes were needed while running petalinux-config. The
+initial packages used for installing PetaLinux are listed in How_to.txt.
+
+Missing en_US.UTF-8 locale:
+
+  sudo locale-gen en_US.UTF-8
+  export LANG=en_US.UTF-8
+  export LC_ALL=en_US.UTF-8
+  locale
+
+The export commands affect only the current shell. If the locale error
+returns in a new shell, set LANG and LC_ALL again after sourcing the
+PetaLinux environment.
+
+Missing libtinfo.so.5 during XSCT startup:
+
+  sudo apt install -y libtinfo5
+
+The configuration menu reported that it needed at least 19 lines by 80
+columns. Enlarge the terminal window or VS Code terminal panel and check:
+
+  stty size
+
+The output is rows followed by columns. Once the terminal is large enough,
+retry:
+
+  petalinux-config
+
+If another error occurs, stop and investigate it rather than assuming
+configuration succeeded. This setup also reports warnings about the host OS,
+/bin/sh, and a missing TFTP server; the prebuilt QEMU boot worked despite
+those warnings, but they may matter in other workflows.
+
+5. Create and enable the C application
+--------------------------------------
+In the configured Ubuntu project, run this once:
+
+  cd ~/petalinux-work/zc702-demo
+  petalinux-create -t apps --template c --name hello-petalinux --enable
+
+The command creates a C application template and enables its package for
+the project root filesystem. Do not repeat it if the application already
+exists.
+
+List the generated files:
+
+  find project-spec/meta-user/recipes-apps/hello-petalinux -type f
+
+The generated application has:
+
+  project-spec/meta-user/recipes-apps/hello-petalinux/
+    hello-petalinux.bb
+    files/Makefile
+    files/hello-petalinux.c
+
+The C source is the application code. The Makefile builds it, and the
+.bb file is the Yocto recipe: it identifies the source files and tells
+the build system how to compile and install the application into the
+image. The recipe installs the executable in the target binary directory.
+
+Inspect the generated source and recipe:
+
+  cat project-spec/meta-user/recipes-apps/hello-petalinux/files/hello-petalinux.c
+  cat project-spec/meta-user/recipes-apps/hello-petalinux/hello-petalinux.bb
+
+The generated C program currently prints "Hello World!". The generated
+source contains an AMD/Xilinx license notice; preserve it when editing
+that file.
+
+The enable operation added CONFIG_hello-petalinux to the project rootfs
+configuration. Check it with:
+
+  grep -n CONFIG_hello-petalinux project-spec/configs/rootfs_config
+
+The configuration observed in this session was:
+
+  CONFIG_hello-petalinux=y
+
+6. Build the image
+------------------
+The PetaLinux build uses the generated recipe and its cross-compilation
+environment to build software for the target rather than for the Ubuntu
+host. The build also assembles the configured system image.
+
+From the Ubuntu project directory:
+
+  cd ~/petalinux-work/zc702-demo
+  df -h ~
+  petalinux-build
+
+The first build may download many dependencies, consume substantial disk
+space, and take a long time. AMD recommends 100 GB free for its tools;
+the Linux filesystem, normally stored on the Windows system disk under
+WSL, needs the space. Do not close the terminal while the build is
+running. If it fails, retain the error output and investigate before
+retrying.
+
+The successful run ended with:
+
+  NOTE: Tasks Summary: Attempted 4277 tasks of which 3547 didn't need to be rerun and all succeeded.
+  INFO: Failed to copy built images to tftp dir: /tftpboot
+  [INFO] Successfully built project
+
+The build reported warnings, including an OpenAMP firmware build-path QA
+warning. The TFTP copy was not needed for this QEMU test; other deployment
+workflows may need it. Review warnings before using an image for other
+purposes.
+
+The build created images/linux/rootfs.cpio.gz.u-boot. The root filesystem
+manifest confirmed that the application package was included:
+
+  grep -n hello-petalinux images/linux/rootfs.manifest
+
+7. Boot the built image and run the application
+-----------------------------------------------
+In the Ubuntu host terminal, with the PetaLinux environment sourced:
+
+  cd ~/petalinux-work/zc702-demo
+  petalinux-boot --qemu --kernel --rootfs images/linux/rootfs.cpio.gz.u-boot
+
+This uses the newly built kernel and root filesystem, not the prebuilt
+image. At the guest login prompt, log in as petalinux and set a password
+if prompted.
+
+At the PetaLinux guest prompt, run:
+
+  hello-petalinux
+
+The generated program prints:
+
+  Hello World!
+
+The user confirmed that the application worked in QEMU. To exit the guest,
+press Ctrl+A, release the keys, then press X. To boot again from a new
+Ubuntu terminal, first run:
+
+  source ~/petalinux-work/tools/settings.sh
+
+Then repeat the cd and petalinux-boot commands above.
+
+Reference:
+  https://docs.amd.com/r/2023.2-English/ug1144-petalinux-tools-reference-guide/Adding-Custom-Applications
+  https://docs.amd.com/r/2023.2-English/ug1144-petalinux-tools-reference-guide/Additional-Options-for-Booting-on-QEMU

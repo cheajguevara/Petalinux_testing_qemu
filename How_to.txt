@@ -148,7 +148,7 @@ work area as above also provides a path usable by native Linux.
 7. Boot the prebuilt image
 --------------------------
 In an Ubuntu shell where settings.sh has been sourced:
-
+  source ~/petalinux-work/tools/settings.sh
   cd ~/petalinux-work/zc702-demo
   petalinux-boot --qemu --prebuilt 3
 
